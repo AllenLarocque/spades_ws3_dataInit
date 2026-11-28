@@ -44,5 +44,18 @@ test_that("reinstall = FALSE skips py_install() for an existing virtualenv", {
   expect_null(calls$virtualenv_create)
   expect_equal(calls$use_virtualenv, list("r-reticulate"))
   install_python_env("3.12", "ws3", "r-reticulate")  # default reinstall = TRUE
-  expect_equal(calls$py_install, list("ws3"))
+  expect_equal(calls$py_install, list("ws3", envname = "r-reticulate"))
+})
+
+test_that("py_install() targets the selected custom virtualenv", {
+  calls <- new.env()
+  testthat::local_mocked_bindings(
+    install_python = function(...) "/built/python",
+    virtualenv_exists = function(...) TRUE,
+    py_install = function(...) { calls$py_install <- list(...); invisible() },
+    use_virtualenv = function(...) invisible(),
+    .package = "reticulate"
+  )
+  install_python_env("3.12", c("ws3", "pulp"), "r-cccandies", reinstall = TRUE)
+  expect_equal(calls$py_install, list(c("ws3", "pulp"), envname = "r-cccandies"))
 })
