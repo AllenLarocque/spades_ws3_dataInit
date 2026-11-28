@@ -213,7 +213,7 @@ plotFun <- function(sim) {
     # recompile rasters:
     # This function takes all the inventory rasters in rs.list and matches them by name with the hdt tables in hdt.list
     # Then it combines them all into a single SpatRaster
-    recompile.rs <- function(name, rsList = rs.list, hdtList = hdt.list) {
+    recompile.rs <- function(name, rsList = rs.list, hdtList = sim$hdt) {
       mu.id <- as.integer(sub("^[A-Za-z]+", "", name))
       rs <-rsList[[name]]
 
@@ -250,7 +250,7 @@ plotFun <- function(sim) {
 
 
     # Use function 'recompile.rs' to recompile each TSA raster set:
-    rs.list <- lapply(names(rs.list), function(nm) recompile.rs(nm, rs.list, hdt.list))
+    rs.list <- lapply(names(rs.list), function(nm) recompile.rs(nm, rs.list, sim$hdt))
 
     # If more than one basename (or TSA), connect them together
     # if (length(rs.list) > 1) {
