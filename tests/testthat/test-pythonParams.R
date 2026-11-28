@@ -44,7 +44,7 @@ test_that("reinstall = FALSE skips py_install() for an existing virtualenv", {
   expect_null(calls$virtualenv_create)
   expect_equal(calls$use_virtualenv, list("r-reticulate"))
   install_python_env("3.12", "ws3", "r-reticulate")  # default reinstall = TRUE
-  expect_equal(calls$py_install, list("ws3", envname = "r-reticulate"))
+  expect_equal(calls$py_install, list("ws3"))
 })
 
 test_that("py_install() targets the selected custom virtualenv", {

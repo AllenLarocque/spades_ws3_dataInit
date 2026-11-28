@@ -53,7 +53,7 @@ test_that("an existing virtualenv gets py_install() either way", {
     calls <- new.env()
     mockReticulate(venvExists = TRUE, calls)
     install_python_env(py_version = "3.12", py_packages = "ws3", venv = "r-reticulate", python = py)
-    expect_equal(calls$py_install, list("ws3", envname = "r-reticulate"))
+    expect_equal(calls$py_install, list("ws3"))
     expect_null(calls$virtualenv_create)
   }
 })

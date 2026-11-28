@@ -401,7 +401,11 @@ install_python_env <- function(py_version, py_packages, venv, python = NA, reins
   if (!usePython) reticulate::install_python(version = py_version)
 
   if (reticulate::virtualenv_exists(venv)) {
-    if (isTRUE(reinstall)) reticulate::py_install(py_packages, envname = venv)
+    if (isTRUE(reinstall)) {
+      # Legacy default env: call exactly as before. Custom env: install into it explicitly.
+      if (identical(venv, "r-reticulate")) reticulate::py_install(py_packages)
+      else reticulate::py_install(py_packages, envname = venv)
+    }
   } else if (usePython) {
     reticulate::virtualenv_create(venv, python = python, packages = py_packages)
   } else {
