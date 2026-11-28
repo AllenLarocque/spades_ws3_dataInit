@@ -1,29 +1,33 @@
-# Regression: supplying `hdt` from outside must not break the landscape recompilation.
-# hdt.list only exists when the module reads the HDT pickles itself; the recompilation must use sim$hdt.
-# Structural test (the recompilation is a closure inside .inputObjects, so it cannot be called alone):
-# `hdt.list` may only be used inside the `if (!suppliedElsewhere("hdt", sim))` block that creates it.
+# Regression: supplying `hdt` from outside (sim$hdt) must work for the landscape recompilation.
+# Previously .inputObjects used `hdt.list`, which only exists when the module reads the HDT pickles itself.
 moduleFile <- if (file.exists("spades_ws3_dataInit.R")) "spades_ws3_dataInit.R" else
   testthat::test_path("..", "..", "spades_ws3_dataInit.R")
+for (e in parse(moduleFile))
+  if (is.call(e) && identical(e[[1]], as.name("<-")) && as.character(e[[2]]) %in% c("recompileTsa", "combineTsaRasters", "labelsToNumeric"))
+    eval(e)
 
-test_that("hdt.list is not used outside the block that creates it", {
-  exprs <- parse(moduleFile)
+# tiny inventory: layer 1 = development type keys, layer 2 = age; hdt as the pickles load: key -> (fmuid, thlb, au, blockid)
+.inv <- function() {
+  key <- terra::rast(nrows = 1, ncols = 3, xmin = 0, xmax = 3, ymin = 0, ymax = 1, vals = c(1, 2, 3))
+  c(key, terra::rast(key, vals = c(10, 20, 30)))
+}
+.hdt <- list(tsa41 = list(list(41, 0, 4101002, 1), list(41, 1, 4101006, 2), list(41, 1, 4101002, 3)))
+
+test_that("recompileTsa uses the hdt it is given (supplied from outside, no hdt.list needed)", {
+  r <- recompileTsa("tsa41", list(tsa41 = .inv()), .hdt)
+  expect_equal(names(r), c("fmuid", "thlb", "au", "blockid", "age"))
+  expect_equal(terra::values(r[["fmuid"]])[, 1], c(41, 41, 41))
+  expect_equal(terra::values(labelsToNumeric(r)[["thlb"]])[, 1], c(0, 1, 1))
+  expect_equal(terra::values(labelsToNumeric(r)[["au"]])[, 1], c(4101002, 4101006, 4101002))
+  expect_equal(terra::values(r[["age"]])[, 1], c(10, 20, 30))
+})
+
+test_that(".inputObjects recompiles from sim$hdt, not hdt.list", {
+  # the call site in .inputObjects passes sim$hdt (set in both the supplied and the read-from-pickle case)
   io <- NULL
-  for (e in exprs)
-    if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), ".inputObjects")) io <- e[[3]]
-  expect_false(is.null(io))
-  usesHdtList <- function(x) {
-    if (is.name(x)) return(identical(as.character(x), "hdt.list"))
-    if (is.call(x)) return(any(vapply(as.list(x), usesHdtList, logical(1))))
-    FALSE
-  }
-  isHdtGuard <- function(x) is.call(x) && identical(x[[1]], as.name("if")) &&
-    grepl("suppliedElsewhere(\"hdt\"", paste(deparse(x[[2]]), collapse = ""), fixed = TRUE)
-  outside <- 0L
-  walk <- function(x) {
-    if (isHdtGuard(x)) return(invisible())
-    if (is.name(x)) { if (identical(as.character(x), "hdt.list")) outside <<- outside + 1L; return(invisible()) }
-    if (is.call(x) || is.pairlist(x)) for (i in seq_along(x)) if (!identical(x[[i]], quote(expr = ))) walk(x[[i]])
-  }
-  walk(io)
-  expect_equal(outside, 0L)
+  for (e in parse(moduleFile))
+    if (is.call(e) && identical(e[[1]], as.name("<-")) && identical(as.character(e[[2]]), ".inputObjects")) io <- paste(deparse(e), collapse = " ")
+  io <- gsub("[[:space:]│]+", " ", io)
+  expect_match(io, "recompileTsa(nm, rs.list, sim$hdt)", fixed = TRUE)
+  expect_false(grepl("recompileTsa(nm, rs.list, hdt.list)", io, fixed = TRUE))
 })
