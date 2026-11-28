@@ -50,6 +50,17 @@ defineModule(sim, list(
     defineParameter("pythonPath", "character", NA, NA, NA,
                     paste("Path to an existing Python interpreter to create the virtualenv from.",
                           "NA (default) installs Python with reticulate::install_python().")),
+    defineParameter("pythonPackages", "character",
+                    c("numba>=0.58", "ws3", "datalad[full]", "geopandas", "git-annex",
+                      "seaborn", "folium", "debugpy", "pulp"), NA, NA,
+                    paste("Python packages (pip requirement strings) to install in the virtualenv.",
+                          "Pin versions (e.g. \"ws3==1.2.3\") for a reproducible environment.")),
+    defineParameter("virtualenvName", "character", "r-reticulate", NA, NA,
+                    "Name of the virtualenv that is created or reused, and activated with reticulate."),
+    defineParameter("reinstallPython", "logical", TRUE, NA, NA,
+                    paste("TRUE (default): run py_install(pythonPackages) on every simInit, even when the",
+                          "virtualenv exists. FALSE: leave an existing virtualenv as it is (it is still",
+                          "created when missing).")),
     defineParameter(".plotInitialTime", "numeric", NA, NA, NA, "This describes the simulation time at which the first plot event should occur"),
     defineParameter(".plotInterval", "numeric", NA, NA, NA, "This describes the simulation time interval between plot events"),
     defineParameter(".saveInitialTime", "numeric", NA, NA, NA, "This describes the simulation time at which the first save event should occur"),
@@ -114,14 +125,11 @@ plotFun <- function(sim) {
   #    (so that later SpaDES modules can find them in the inputPath)
   # 4.
   ## Prepare Python Environment
-  py_packages <- c("numba>=0.58", "ws3", "datalad[full]", "geopandas", "git-annex","seaborn", "folium", "debugpy","pulp")
-  py_version<-'3.12'
-  venv<-'r-reticulate'
-
-  install_python_env(py_version= py_version,
-                     py_packages= py_packages,
-                     venv= venv,
-                     python= P(sim)$pythonPath)
+  install_python_env(py_version = '3.12',
+                     py_packages = P(sim)$pythonPackages,
+                     venv = P(sim)$virtualenvName,
+                     python = P(sim)$pythonPath,
+                     reinstall = P(sim)$reinstallPython)
 
   ## Prepare demo defaults:
   git_submodule_add_in_SpaDES_module(GithubURL=P(sim)$GithubURL,
@@ -386,13 +394,14 @@ combineTsaRasters <- function(rsList, approach = "mosaic") {
 }
 
 ## "Install Python Environment" function:
-# This installs pyton of a given version, installs packages, and creates a virtual environment
-install_python_env <- function(py_version, py_packages, venv, python = NA) {
+# This installs pyton of a given version, installs packages, and creates a virtual environment.
+# With reinstall = FALSE an existing virtualenv is left untouched (no py_install()).
+install_python_env <- function(py_version, py_packages, venv, python = NA, reinstall = TRUE) {
   usePython <- !is.null(python) && !is.na(python)
   if (!usePython) reticulate::install_python(version = py_version)
 
   if (reticulate::virtualenv_exists(venv)) {
-    reticulate::py_install(py_packages)
+    if (isTRUE(reinstall)) reticulate::py_install(py_packages)
   } else if (usePython) {
     reticulate::virtualenv_create(venv, python = python, packages = py_packages)
   } else {
