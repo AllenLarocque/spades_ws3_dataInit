@@ -218,47 +218,12 @@ plotFun <- function(sim) {
     })
     names(rs.list) <- P(sim)$basenames  # Rename the list members their respective TSA names
 
-    # recompile rasters:
-    # This function takes all the inventory rasters in rs.list and matches them by name with the hdt tables in hdt.list
-    # Then it combines them all into a single SpatRaster
-    recompile.rs <- function(name, rsList = rs.list, hdtList = hdt.list) {
-      mu.id <- as.integer(sub("^[A-Za-z]+", "", name))
-      rs <-rsList[[name]]
-
-      df <- as.data.frame(lapply(data.frame(do.call(rbind, hdtList[[name]])), unlist))
-      df$key <- as.numeric(rownames(df))
-      df[, 1] <- mu.id
-      df <- df[, c(5, 1, 2, 3, 4)]
-      colnames(df) <- c("key", "fmuid", "thlb", "au", "blockid")
-
-      # Make sure key and raster cell values are both integers
-      df$key <- as.integer(round(df$key))
-      rs[[1]] <- round(rs[[1]])
-
-      # Apply terra::subst() one column at a time
-      r.fmuid   <- terra::subst(rs[[1]], df$key, df$fmuid)
-      r.thlb    <- terra::subst(rs[[1]], df$key, df$thlb)
-      r.au      <- terra::subst(rs[[1]], df$key, df$au)
-      r.blockid <- terra::subst(rs[[1]], df$key, df$blockid)
-
-      # Fix 'age' (force in memory)
-      r.age <- rs[[2]]
-      terra::values(r.age) <- terra::values(rs[[2]])
-
-      # Fill in muid
-      r.muid <- r.fmuid
-      r.muid[!is.na(r.thlb)] <- mu.id
-
-      # Combine all layers into one SpatRaster
-      rb <- c(r.fmuid, r.thlb, r.au, r.blockid, r.age)
-      names(rb) <- c("fmuid", "thlb", "au", "blockid", "age")
-
-      return(rb)
-    }
+    # recompile rasters: match each inventory raster in rs.list by name with its hdt table (recompileTsa()),
+    # then combine them into a single SpatRaster
 
 
-    # Use function 'recompile.rs' to recompile each TSA raster set:
-    rs.list <- lapply(names(rs.list), function(nm) recompile.rs(nm, rs.list, hdt.list))
+    # Use function 'recompileTsa' to recompile each TSA raster set:
+    rs.list <- lapply(names(rs.list), function(nm) recompileTsa(nm, rs.list, sim$hdt))
 
     # If more than one basename (or TSA), connect them together
     # if (length(rs.list) > 1) {
@@ -338,8 +303,45 @@ plotFun <- function(sim) {
 #####################
 # Functions:
 
+#' Recompile one TSA inventory raster into the landscape layers (fmuid, thlb, au, blockid, age).
+#' Matches the raster named `name` in `rsList` with the HDT table `hdtList[[name]]`.
+recompileTsa <- function(name, rsList, hdtList) {
+  mu.id <- as.integer(sub("^[A-Za-z]+", "", name))
+  rs <-rsList[[name]]
+
+  df <- as.data.frame(lapply(data.frame(do.call(rbind, hdtList[[name]])), unlist))
+  df$key <- as.numeric(rownames(df))
+  df[, 1] <- mu.id
+  df <- df[, c(5, 1, 2, 3, 4)]
+  colnames(df) <- c("key", "fmuid", "thlb", "au", "blockid")
+
+  # Make sure key and raster cell values are both integers
+  df$key <- as.integer(round(df$key))
+  rs[[1]] <- round(rs[[1]])
+
+  # Apply terra::subst() one column at a time
+  r.fmuid   <- terra::subst(rs[[1]], df$key, df$fmuid)
+  r.thlb    <- terra::subst(rs[[1]], df$key, df$thlb)
+  r.au      <- terra::subst(rs[[1]], df$key, df$au)
+  r.blockid <- terra::subst(rs[[1]], df$key, df$blockid)
+
+  # Fix 'age' (force in memory)
+  r.age <- rs[[2]]
+  terra::values(r.age) <- terra::values(rs[[2]])
+
+  # Fill in muid
+  r.muid <- r.fmuid
+  r.muid[!is.na(r.thlb)] <- mu.id
+
+  # Combine all layers into one SpatRaster
+  rb <- c(r.fmuid, r.thlb, r.au, r.blockid, r.age)
+  names(rb) <- c("fmuid", "thlb", "au", "blockid", "age")
+
+  return(rb)
+}
+
 ## Combining several TSA (basename) inventories into one landscape:
-# recompile.rs() builds thlb and au with terra::subst() from the HDT's character values, which makes
+# recompileTsa() builds thlb and au with terra::subst() from the HDT's character values, which makes
 # them categorical, each TSA with its own category table. terra::mosaic()/merge() combine the
 # category *indices*: mosaic(fun = "mean") averaged them, and merge() keeps the first raster's table
 # for all, so other TSAs' thlb and au were wrong. Convert the labels to numbers first.
